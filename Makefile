@@ -12,8 +12,11 @@ CFLAGS   = -std=c99 $(WARNS) -O2 -I.
 TFLAGS   = -std=c99 $(WARNS) -O0 -g -I.
 LDFLAGS  = -lm
 
-# Kauri path
+# Kauri path. Override on the command line for a non-Windows build, e.g.
+# a CI runner with the repo checked out elsewhere: make KAURI=../kauri
 KAURI    = C:/dev/kauri
+CFLAGS  += -I$(KAURI)
+TFLAGS  += -I$(KAURI)
 
 # OpenMP (set OMP=1 to enable: make OMP=1)
 OMP     ?= 0
@@ -24,8 +27,12 @@ LDFLAGS += -fopenmp
 endif
 
 # GPU via BarraCUDA
-# GPU=1  — AMD HSA backend (Linux/ROCm only, bc_runtime)
-# GPU=NV — NVIDIA CUDA Driver API backend (Windows/Linux, nv_rt)
+# GPU=1   — AMD HSA backend (Linux/ROCm only, bc_runtime)
+# GPU=NV  — NVIDIA CUDA Driver API backend (Windows/Linux, nv_rt)
+# GPU=CPU — BarraCUDA --cpu backend: the GPU kernel, run on the CPU, no
+#           card and no driver. The whole point is CI, where there is no
+#           GPU but there is still a k_eff that had better come back near 1
+#           after the kernel has been through the compiler.
 GPU     ?= 0
 BCSRC    = C:/dev/compilers/barracuda
 ifeq ($(GPU),1)
@@ -38,6 +45,14 @@ ifeq ($(GPU),NV)
 CFLAGS  += -DMOA_GPU -DMOA_GPU_NV -I$(BCSRC)/src/nvidia
 TFLAGS  += -DMOA_GPU -DMOA_GPU_NV -I$(BCSRC)/src/nvidia
 GPU_OBJ  = gpu/gp_nv.o gpu/nv_rt.o
+endif
+ifeq ($(GPU),CPU)
+CFLAGS  += -DMOA_GPU -DMOA_GPU_CPU
+TFLAGS  += -DMOA_GPU -DMOA_GPU_CPU
+GPU_OBJ  = gpu/gp_cpu.o gpu/tp_kern.o
+# tp_kern.o lands position-dependent out of BarraCUDA, so the executable
+# goes non-PIE rather than fighting the linker about it.
+LDFLAGS += -no-pie
 endif
 
 # Sources
@@ -126,6 +141,22 @@ gpu/tp_kern.ptx: gpu/tp_kern.cu
 
 .PHONY: gpu
 gpu: gpu/tp_kern.ptx
+endif
+
+# GPU compile rules (GPU=CPU only)
+ifeq ($(GPU),CPU)
+gpu/gp_cpu.o: gpu/gp_cpu.c gpu/gp_host.h moa.h
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+# The kernel itself, run through BarraCUDA's CPU backend into a plain
+# x86-64 object with gp_kern in it. This is the line the whole guard hangs
+# on: if the compiler ever stops turning the kernel into honest code, this
+# is where it shows.
+gpu/tp_kern.o: gpu/tp_kern.cu
+	$(BCSRC)/barracuda --cpu $< -o $@
+
+.PHONY: gpu
+gpu: gpu/tp_kern.o
 endif
 
 clean:

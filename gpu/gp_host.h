@@ -47,6 +47,15 @@ typedef struct {
     void *d_nnu;
     void *d_nres;
 
+    /* angular (mu-bar) and discrete-level tables. The HSA host never
+     * wired these up, but the kernel reads them when a nuclide carries
+     * MF4 angular data or MF3 inelastic levels, so the CPU host that runs
+     * the kernel honestly has to feed them. NULL/zero-length on the HSA
+     * path, where they sit harmlessly ignored. */
+    void *d_muE;
+    void *d_muV;
+    void *d_levQ;
+
     /* Device pointers — per-batch (resized per batch) */
     void *d_parts;
     void *d_rngs;

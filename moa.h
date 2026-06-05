@@ -20,7 +20,7 @@
 #include <string.h>
 #include <math.h>
 
-#include "C:/dev/kauri/kauri.h"
+#include "kauri.h"   /* found via -I$(KAURI); see the Makefile */
 
 /* ---- Pool Sizes ----
  * Fixed at compile time. Like reactor containment: if you need
