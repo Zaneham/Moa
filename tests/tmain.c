@@ -12,6 +12,20 @@ int npass  = 0;
 int nfail  = 0;
 int nskip  = 0;
 
+/* Category first, then name. Registration runs through constructors, whose
+ * order across translation units follows the link line, so without this the
+ * output reshuffles whenever a test file is added and two runs will not
+ * diff against each other. */
+static int
+th_cmp(const void *a, const void *b)
+{
+    const tcase_t *x = (const tcase_t *)a;
+    const tcase_t *y = (const tcase_t *)b;
+    int c = strcmp(x->tcats, y->tcats);
+
+    return c != 0 ? c : strcmp(x->tname, y->tname);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -19,6 +33,9 @@ main(int argc, char **argv)
     const char *filter = NULL;
 
     if (argc > 1) filter = argv[1];
+
+    if (th_cnt > 1)
+        qsort(th_list, (size_t)th_cnt, sizeof th_list[0], th_cmp);
 
     printf("moa tests: %d registered\n\n", th_cnt);
 
