@@ -44,21 +44,23 @@ jobs:
           msystem: MINGW64
           install: mingw-w64-x86_64-gcc make git
 
+      # Into the workspace, not /tmp. The Windows build runs under MSYS2 and
+      # that has its own /tmp, which is not the one Git Bash cloned into.
       - name: Fetch kauri
         shell: bash
-        run: git clone --depth 1 https://github.com/Zaneham/kauri.git /tmp/kauri
+        run: git clone --depth 1 https://github.com/Zaneham/kauri.git kauri
 
       # The Makefile appends -lm, so the static flag joins it rather than
       # replacing it.
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
-        run: make KAURI=/tmp/kauri LDFLAGS="-lm ${{ matrix.ld }}" -j4
+        run: make KAURI=kauri LDFLAGS="-lm ${{ matrix.ld }}" -j4
 
       - name: Build (Unix)
         if: runner.os != 'Windows'
         shell: bash
-        run: make KAURI=/tmp/kauri LDFLAGS="-lm ${{ matrix.ld }}" -j4
+        run: make KAURI=kauri LDFLAGS="-lm ${{ matrix.ld }}" -j4
 
       # Only proves the binary starts and finds its own libc. A physics run
       # needs ENDF data, which is user-supplied and not in the repo.
@@ -95,12 +97,14 @@ jobs:
           cp LICENSE README.md "$DIR/"
           ls -R "$DIR"
 
+      # pwd -W because Git Bash's /d/a/... means nothing to a native Windows
+      # cmake, and it is a plain pwd everywhere else.
       - name: Check the archive works as a prefix
         shell: bash
         run: |
           "$MOA_DIR/bin/moa" --version
-          cmake -S examples/cmake -B /tmp/cmcheck \
-                -DCMAKE_PREFIX_PATH="$PWD/$MOA_DIR"
+          WD=$(pwd -W 2>/dev/null || pwd)
+          cmake -S examples/cmake -B cmcheck -DCMAKE_PREFIX_PATH="$WD/$MOA_DIR"
           echo "find_package(Moa) resolved against the unpacked archive"
 
       - name: Archive (Unix)
