@@ -9,6 +9,13 @@
 #include <stdlib.h>
 #include <math.h>
 
+#include "moa.h"
+
+/* One problem and one fission bank for the whole suite. A copy per test is
+ * over a gigabyte of .bss, which the PE small code model cannot reach across. */
+extern mo_prob_t th_prob;
+extern mo_site_t th_bank[MO_MAX_PART];
+
 typedef void (*tfunc_t)(void);
 
 typedef struct {

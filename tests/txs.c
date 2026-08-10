@@ -117,29 +117,29 @@ TH_REG("xs", t_xs_above)
 
 static void t_xs_macro(void)
 {
-    static mo_prob_t prob;
+    mo_prob_t *prob = &th_prob;
     mo_xs_t xs;
 
-    memset(&prob, 0, sizeof(prob));
+    memset(prob, 0, sizeof(*prob));
 
     /* One nuclide */
-    mk_nuc(&prob.nucl[0]);
-    prob.n_nucl = 1;
+    mk_nuc(&prob->nucl[0]);
+    prob->n_nucl = 1;
 
     /* One material: pure U-235, fraction 1.0 */
-    prob.mat[0].n_nuc = 1;
-    prob.mat[0].nuc_id[0] = 0;
-    prob.mat[0].frac[0] = 1.0;
-    prob.n_mat = 1;
+    prob->mat[0].n_nuc = 1;
+    prob->mat[0].nuc_id[0] = 0;
+    prob->mat[0].frac[0] = 1.0;
+    prob->n_mat = 1;
 
     /* One cell: material 0, density 0.04794 at/b-cm */
-    prob.cell[0].mat = 0;
-    prob.cell[0].rho = 0.04794;
-    prob.n_cell = 1;
+    prob->cell[0].mat = 0;
+    prob->cell[0].rho = 0.04794;
+    prob->n_cell = 1;
 
     /* At E = 1.0 eV: micro xs_t = 50 barns
      * Macro = 0.04794 * 1.0 * 50 = 2.397 /cm */
-    xs = xs_macro(&prob, 0, 1.0);
+    xs = xs_macro(prob, 0, 1.0);
     CHFLT(xs.sig_t, 2.397, 0.01);
     PASS();
 }

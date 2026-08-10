@@ -99,12 +99,12 @@ TH_REG("trans", t_tp_move)
 
 static void t_tp_one(void)
 {
-    static mo_prob_t prob;
+    mo_prob_t *prob = &th_prob;
     mo_part_t p;
-    static mo_site_t fbank[MO_MAX_PART];
+    mo_site_t *fbank = th_bank;
     int n_fbank = 0;
 
-    mk_godiva(&prob);
+    mk_godiva(prob);
 
     /* Start at origin, heading +x, 1 MeV */
     memset(&p, 0, sizeof(p));
@@ -115,7 +115,7 @@ static void t_tp_one(void)
     p.cell = 0;
     p.alive = 1;
 
-    tp_hist(&prob, &p, fbank, &n_fbank);
+    tp_hist(prob, &p, fbank, &n_fbank);
 
     /* Particle should be dead after history */
     CHEQ(p.alive, 0);
@@ -127,21 +127,21 @@ TH_REG("trans", t_tp_one)
 
 static void t_tp_fbank(void)
 {
-    static mo_prob_t prob;
-    static mo_site_t fbank[MO_MAX_PART];
+    mo_prob_t *prob = &th_prob;
+    mo_site_t *fbank = th_bank;
     int n_fbank = 0;
     int i;
 
-    mk_godiva(&prob);
+    mk_godiva(prob);
 
     /* Run 100 histories */
     for (i = 0; i < 100; i++) {
         mo_part_t p;
         memset(&p, 0, sizeof(p));
         p.x = 0.0; p.y = 0.0; p.z = 0.0;
-        p.u = 2.0 * rn_dbl(&prob.rng) - 1.0;
-        p.v = 2.0 * rn_dbl(&prob.rng) - 1.0;
-        p.w = 2.0 * rn_dbl(&prob.rng) - 1.0;
+        p.u = 2.0 * rn_dbl(&prob->rng) - 1.0;
+        p.v = 2.0 * rn_dbl(&prob->rng) - 1.0;
+        p.w = 2.0 * rn_dbl(&prob->rng) - 1.0;
         /* Normalise direction */
         double mag = sqrt(p.u * p.u + p.v * p.v + p.w * p.w);
         if (mag > 1e-10) { p.u /= mag; p.v /= mag; p.w /= mag; }
@@ -151,7 +151,7 @@ static void t_tp_fbank(void)
         p.cell = 0;
         p.alive = 1;
 
-        tp_hist(&prob, &p, fbank, &n_fbank);
+        tp_hist(prob, &p, fbank, &n_fbank);
     }
 
     /* Should have some fission sites (U-235 is quite fissile) */

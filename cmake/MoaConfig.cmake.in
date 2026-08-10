@@ -1,0 +1,122 @@
+# Moa package config, for find_package(Moa CONFIG).
+#
+# Moa is a simulator, not a library, so there is nothing here to link against.
+# What you get is the binary as an imported target and a rule that runs a deck
+# through it as part of your build.
+
+set(Moa_VERSION "@MOA_VERSION@")
+
+# Installed to <prefix>/lib/cmake/Moa, so the prefix is three levels up.
+# Derived rather than baked in, so a relocated or staged install still works.
+get_filename_component(_moa_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+
+find_program(Moa_EXECUTABLE
+    NAMES moa
+    HINTS "${_moa_prefix}/bin")
+
+if(NOT Moa_EXECUTABLE)
+    set(Moa_FOUND FALSE)
+    set(Moa_NOT_FOUND_MESSAGE
+        "Moa config found but the moa binary was not; expected it in ${_moa_prefix}/bin")
+    return()
+endif()
+
+if(NOT TARGET Moa::moa)
+    add_executable(Moa::moa IMPORTED)
+    set_target_properties(Moa::moa PROPERTIES
+        IMPORTED_LOCATION "${Moa_EXECUTABLE}")
+endif()
+
+# The sample decks. Nuclear data is not installed with them: ENDF files are
+# user-supplied, and a deck names them by relative path, which is why a case
+# runs in WORKING_DIRECTORY rather than wherever the build happens to be.
+set(Moa_BENCH_DIR "${_moa_prefix}/share/moa/bench")
+
+# Cached, because inside a function CMAKE_CURRENT_LIST_DIR is the directory of
+# whoever called it, and a plain variable set here goes missing the moment
+# moa_add_case is called from a sibling directory.
+set(Moa_RUN_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/MoaRun.cmake"
+    CACHE INTERNAL "Helper that runs moa and captures stdout")
+
+# moa_add_case(<name>
+#     INPUT <deck.inp>
+#     [OUTPUT <file>]              default <name>.log in the build directory
+#     [SEED <n>]
+#     [VERBOSE]
+#     [WORKING_DIRECTORY <dir>]    where the deck's ENDF paths resolve from
+#     [EXCLUDE_FROM_ALL]
+#     [OPTIONS <flag>...]
+#     [DEPENDS <file>...])
+#
+# Adds a target <name> that runs INPUT and writes the log to OUTPUT. The log
+# path comes back as a MOA_LOG property on the target and as <name>_OUTPUT in
+# the calling scope.
+#
+# WORKING_DIRECTORY defaults to the calling CMakeLists' directory, because
+# that is where a deck checked in beside its data will find it.
+function(moa_add_case name)
+    cmake_parse_arguments(PARSE_ARGV 1 MC
+        "VERBOSE;EXCLUDE_FROM_ALL"
+        "INPUT;OUTPUT;SEED;WORKING_DIRECTORY"
+        "OPTIONS;DEPENDS")
+
+    if(MC_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "moa_add_case(${name}): unrecognised arguments: ${MC_UNPARSED_ARGUMENTS}")
+    endif()
+    if(NOT MC_INPUT)
+        message(FATAL_ERROR "moa_add_case(${name}): INPUT is required")
+    endif()
+
+    get_filename_component(_inp "${MC_INPUT}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+
+    if(MC_OUTPUT)
+        get_filename_component(_out "${MC_OUTPUT}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+    else()
+        set(_out "${CMAKE_CURRENT_BINARY_DIR}/${name}.log")
+    endif()
+
+    if(MC_WORKING_DIRECTORY)
+        get_filename_component(_wd "${MC_WORKING_DIRECTORY}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    else()
+        set(_wd "${CMAKE_CURRENT_SOURCE_DIR}")
+    endif()
+
+    set(_args "${_inp}")
+    if(MC_SEED)
+        list(APPEND _args --seed "${MC_SEED}")
+    endif()
+    if(MC_VERBOSE)
+        list(APPEND _args --verbose)
+    endif()
+    list(APPEND _args ${MC_OPTIONS})
+
+    get_filename_component(_outdir "${_out}" DIRECTORY)
+    file(MAKE_DIRECTORY "${_outdir}")
+
+    if(NOT EXISTS "${Moa_RUN_SCRIPT}")
+        message(FATAL_ERROR "moa_add_case(${name}): MoaRun.cmake missing from ${Moa_RUN_SCRIPT}")
+    endif()
+    string(REPLACE ";" "|" _argstr "${_args}")
+
+    add_custom_command(
+        OUTPUT "${_out}"
+        COMMAND "${CMAKE_COMMAND}"
+                "-DMOA_EXE=${Moa_EXECUTABLE}"
+                "-DMOA_ARGS=${_argstr}"
+                "-DMOA_OUT=${_out}"
+                "-DMOA_WD=${_wd}"
+                -P "${Moa_RUN_SCRIPT}"
+        DEPENDS "${_inp}" "${Moa_EXECUTABLE}" ${MC_DEPENDS}
+        COMMENT "Moa: ${name}"
+        VERBATIM)
+
+    if(MC_EXCLUDE_FROM_ALL)
+        add_custom_target(${name} DEPENDS "${_out}")
+    else()
+        add_custom_target(${name} ALL DEPENDS "${_out}")
+    endif()
+    set_target_properties(${name} PROPERTIES MOA_LOG "${_out}")
+    set(${name}_OUTPUT "${_out}" PARENT_SCOPE)
+endfunction()
+
+set(Moa_FOUND TRUE)

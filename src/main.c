@@ -27,6 +27,7 @@ mo_use(void)
     printf("usage: moa <input.inp> [options]\n");
     printf("  --seed N     RNG seed (default: 42)\n");
     printf("  --verbose    print every batch\n");
+    printf("  --version    print the version and exit\n");
     printf("  --help       this message\n");
 }
 
@@ -43,6 +44,9 @@ main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             mo_use();
+            return 0;
+        } else if (strcmp(argv[i], "--version") == 0) {
+            printf("moa %s\n", MO_VER_STRING);
             return 0;
         } else if (strcmp(argv[i], "--verbose") == 0 || strcmp(argv[i], "-v") == 0) {
             verbose = 1;

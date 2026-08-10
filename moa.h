@@ -22,6 +22,18 @@
 
 #include "kauri.h"   /* found via -I$(KAURI); see the Makefile */
 
+/* ---- Version ----
+ * The install and release rules read these three numbers straight out of
+ * this file, so keep them on their own lines. */
+#define MO_VER_MAJOR 0
+#define MO_VER_MINOR 1
+#define MO_VER_PATCH 0
+
+#define MO_VSTR2(x)  #x
+#define MO_VSTR(x)   MO_VSTR2(x)
+#define MO_VER_STRING \
+    MO_VSTR(MO_VER_MAJOR) "." MO_VSTR(MO_VER_MINOR) "." MO_VSTR(MO_VER_PATCH)
+
 /* ---- Pool Sizes ----
  * Fixed at compile time. Like reactor containment: if you need
  * bigger, you're building a different reactor. */

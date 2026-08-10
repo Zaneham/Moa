@@ -5,6 +5,8 @@
 #include "tharns.h"
 
 tcase_t th_list[TH_MAXTS];
+mo_prob_t th_prob;
+mo_site_t th_bank[MO_MAX_PART];
 int th_cnt = 0;
 int npass  = 0;
 int nfail  = 0;
@@ -29,13 +31,13 @@ main(int argc, char **argv)
         }
 
         int pre_fail = nfail;
+        int pre_skip = nskip;
         printf("  [%s] %s ... ", th_list[i].tcats, th_list[i].tname);
         fflush(stdout);
         th_list[i].func();
-        if (nfail == pre_fail) {
+        /* PASS() has already counted it, and a skip has printed its reason. */
+        if (nfail == pre_fail && nskip == pre_skip)
             printf("ok\n");
-            npass++;
-        }
     }
 
     printf("\n  %d pass, %d fail, %d skip\n",

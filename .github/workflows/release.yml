@@ -1,0 +1,145 @@
+# Prebuilt binaries, so trying Moa does not require a C toolchain, a working
+# make and a checkout of kauri. Runs on a version tag, or by hand from the
+# Actions tab to check the packaging without tagging anything.
+name: Release binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            ld: '-static'
+            exe: ''
+          - os: windows-latest
+            name: windows-x86_64
+            ld: '-static'
+            exe: '.exe'
+          # Apple ships no static libc, so this one links against libSystem.
+          - os: macos-latest
+            name: macos-arm64
+            ld: ''
+            exe: ''
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSYS2
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc make git
+
+      - name: Fetch kauri
+        shell: bash
+        run: git clone --depth 1 https://github.com/Zaneham/kauri.git /tmp/kauri
+
+      # The Makefile appends -lm, so the static flag joins it rather than
+      # replacing it.
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: make KAURI=/tmp/kauri LDFLAGS="-lm ${{ matrix.ld }}" -j4
+
+      - name: Build (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: make KAURI=/tmp/kauri LDFLAGS="-lm ${{ matrix.ld }}" -j4
+
+      # Only proves the binary starts and finds its own libc. A physics run
+      # needs ENDF data, which is user-supplied and not in the repo.
+      - name: Smoke test
+        shell: bash
+        run: |
+          out=$(./moa.exe 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q 'usage: moa'
+          echo "binary runs"
+
+      # The archive is an install prefix, so unpacking it and pointing
+      # CMAKE_PREFIX_PATH at it is enough for find_package(Moa) to work.
+      # Version comes from moa.h, and a tag that disagrees with it is a
+      # mistake worth stopping for.
+      - name: Stage the archive contents
+        shell: bash
+        run: |
+          VER=$(make version)
+          test -n "$VER" && [ "$VER" != ".." ] || { echo "could not read the version"; exit 1; }
+          case "$GITHUB_REF" in
+            refs/tags/v*)
+              TAG="${GITHUB_REF#refs/tags/v}"
+              if [ "$TAG" != "$VER" ]; then
+                echo "tag v$TAG does not match MO_VER_* in moa.h ($VER)"
+                exit 1
+              fi
+              ;;
+          esac
+          echo "version is $VER"
+          DIR="moa-$VER-${{ matrix.name }}"
+          echo "MOA_DIR=$DIR" >> "$GITHUB_ENV"
+          make install PREFIX="$PWD/$DIR"
+          cp LICENSE README.md "$DIR/"
+          ls -R "$DIR"
+
+      - name: Check the archive works as a prefix
+        shell: bash
+        run: |
+          "$MOA_DIR/bin/moa" --version
+          cmake -S examples/cmake -B /tmp/cmcheck \
+                -DCMAKE_PREFIX_PATH="$PWD/$MOA_DIR"
+          echo "find_package(Moa) resolved against the unpacked archive"
+
+      - name: Archive (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: tar czf "$MOA_DIR.tar.gz" "$MOA_DIR"
+
+      - name: Archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "$env:MOA_DIR" -DestinationPath "$env:MOA_DIR.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            moa-*.tar.gz
+            moa-*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Attach to release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Checksums
+        shell: bash
+        run: |
+          ls -la
+          sha256sum moa-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            moa-*
+            SHA256SUMS

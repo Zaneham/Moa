@@ -224,11 +224,11 @@ TH_REG("mesh", t_tm_norm)
 
 static void t_tf_src(void)
 {
-    static mo_prob_t prob;
+    mo_prob_t *prob = &th_prob;
     mo_part_t p;
     mo_src_t src;
 
-    mk_test(&prob);
+    mk_test(prob);
 
     /* Point source at origin */
     memset(&src, 0, sizeof(src));
@@ -238,7 +238,7 @@ static void t_tf_src(void)
     src.pos[2] = 0.0;
     src.E = 1.0e6;
 
-    tf_src(&prob, &src, &p, &prob.rng);
+    tf_src(prob, &src, &p, &prob->rng);
 
     CHFLT(p.x, 0.0, 1e-10);
     CHFLT(p.y, 0.0, 1e-10);
@@ -257,10 +257,10 @@ TH_REG("fixd", t_tf_src)
 static void t_tf_null_fbank(void)
 {
     /* Test that tp_hist works with NULL fission bank */
-    static mo_prob_t prob;
+    mo_prob_t *prob = &th_prob;
     mo_part_t p;
 
-    mk_test(&prob);
+    mk_test(prob);
 
     memset(&p, 0, sizeof(p));
     p.x = 0.0; p.y = 0.0; p.z = 0.0;
@@ -272,7 +272,7 @@ static void t_tf_null_fbank(void)
     p.lat = -1;
 
     /* Should not crash with NULL fission bank */
-    tp_hist(&prob, &p, NULL, NULL);
+    tp_hist(prob, &p, NULL, NULL);
     CHEQ(p.alive, 0);
     PASS();
 }
@@ -344,8 +344,8 @@ TH_REG("thrm", t_th_fgas)
 
 static void t_cl_find(void)
 {
-    static mo_prob_t prob;
-    mk_test(&prob);
+    mo_prob_t *prob = &th_prob;
+    mk_test(prob);
 
     mo_lat_t lat;
     memset(&lat, 0, sizeof(lat));
@@ -361,20 +361,20 @@ static void t_cl_find(void)
     int li, lj, lk;
 
     /* Centre element: (0,0,0.5) should be in element (1,1,0) */
-    int u = cl_find(&prob, &lat, 0.0, 0.0, 0.5, &li, &lj, &lk);
+    int u = cl_find(prob, &lat, 0.0, 0.0, 0.5, &li, &lj, &lk);
     CHEQ(li, 1);
     CHEQ(lj, 1);
     CHEQ(lk, 0);
     CHEQ(u, 4);  /* element 1*3*1 + 1*1 + 0 = 4, fill[4] = 4 */
 
     /* Corner: (-2.5, -2.5, 0.5) should be (0,0,0) */
-    u = cl_find(&prob, &lat, -2.5, -2.5, 0.5, &li, &lj, &lk);
+    u = cl_find(prob, &lat, -2.5, -2.5, 0.5, &li, &lj, &lk);
     CHEQ(li, 0);
     CHEQ(lj, 0);
     CHEQ(u, 0);
 
     /* Outside lattice */
-    u = cl_find(&prob, &lat, 10.0, 0.0, 0.5, &li, &lj, &lk);
+    u = cl_find(prob, &lat, 10.0, 0.0, 0.5, &li, &lj, &lk);
     CHEQ(u, -1);
     PASS();
 }
@@ -582,16 +582,16 @@ TH_REG("dopl", t_dp_brod)
 
 static void t_etly_transport(void)
 {
-    static mo_prob_t prob;
-    mk_test(&prob);
+    mo_prob_t *prob = &th_prob;
+    mk_test(prob);
 
     /* Set up energy tally */
-    te_set(&prob.etl_flux, 5, 1.0e-5, 2.0e7);
-    prob.etl_flux.n_reg = 1;
-    prob.etl_flux.reg[0] = 0;
+    te_set(&prob->etl_flux, 5, 1.0e-5, 2.0e7);
+    prob->etl_flux.n_reg = 1;
+    prob->etl_flux.reg[0] = 0;
 
     /* Run a few histories */
-    static mo_site_t fbank[MO_MAX_PART];
+    mo_site_t *fbank = th_bank;
     int n_fbank = 0;
     int i;
 
@@ -599,9 +599,9 @@ static void t_etly_transport(void)
         mo_part_t p;
         memset(&p, 0, sizeof(p));
         p.x = 0.0; p.y = 0.0; p.z = 0.0;
-        p.u = 2.0 * rn_dbl(&prob.rng) - 1.0;
-        p.v = 2.0 * rn_dbl(&prob.rng) - 1.0;
-        p.w = 2.0 * rn_dbl(&prob.rng) - 1.0;
+        p.u = 2.0 * rn_dbl(&prob->rng) - 1.0;
+        p.v = 2.0 * rn_dbl(&prob->rng) - 1.0;
+        p.w = 2.0 * rn_dbl(&prob->rng) - 1.0;
         double mag = sqrt(p.u*p.u + p.v*p.v + p.w*p.w);
         if (mag > 1e-10) { p.u /= mag; p.v /= mag; p.w /= mag; }
         else { p.u = 1.0; }
@@ -611,14 +611,14 @@ static void t_etly_transport(void)
         p.alive = 1;
         p.lat = -1;
 
-        tp_hist(&prob, &p, fbank, &n_fbank);
+        tp_hist(prob, &p, fbank, &n_fbank);
     }
 
     /* Energy tally should have scored something */
     double total = 0.0;
     int b;
     for (b = 0; b < 5; b++) {
-        total += prob.etl_flux.bat[0][b];
+        total += prob->etl_flux.bat[0][b];
     }
     CHECK(total > 0.0);
     PASS();

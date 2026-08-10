@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Kauri is header-only and lives in its own repo, so it gets cloned
+      # rather than vendored. KAURI defaults to a path on Zane's machine.
+      - name: Fetch kauri
+        run: git clone --depth 1 https://github.com/Zaneham/kauri.git /tmp/kauri
+
+      - name: Build
+        run: make KAURI=/tmp/kauri
+
+      # Unit tests only. The physics regressions need ENDF data, which is
+      # user-supplied and far too big for the repo.
+      - name: Test
+        run: make test KAURI=/tmp/kauri
+
+  # The install layout and the package config, which an ordinary build never
+  # touches and which therefore rot quietly.
+  cmake-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch kauri
+        run: git clone --depth 1 https://github.com/Zaneham/kauri.git /tmp/kauri
+
+      - name: Install to a staging prefix
+        run: make install KAURI=/tmp/kauri PREFIX=/tmp/moaprefix
+
+      # Configure only. Running a deck needs ENDF data that is not here.
+      - name: find_package(Moa)
+        run: cmake -S examples/cmake -B /tmp/cmcheck -DCMAKE_PREFIX_PATH=/tmp/moaprefix

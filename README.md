@@ -21,7 +21,7 @@ source for the next, and the eigenvalue converges through power
 iteration over hundreds of batches.
 
 It runs on CPU (with OpenMP parallelism) and GPU (via
-[BarraCUDA](https://github.com/Zaneham/BarraCUDA) targeting both
+[Booth](https://github.com/Zaneham/Booth) targeting both
 AMD and NVIDIA hardware). The GPU kernel is compiled without NVCC
 or any proprietary NVIDIA toolchain.
 
@@ -69,7 +69,7 @@ iteration with 100 total batches (20 inactive).
 
 Single-thread CPU vs GPU on the same machine (i7-14700KF). Honest numbers.
 
-The GPU kernel is compiled by [BarraCUDA](https://github.com/Zaneham/BarraCUDA)
+The GPU kernel is compiled by [Booth](https://github.com/Zaneham/Booth)
 to PTX, loaded via CUDA Driver API, and JIT-compiled by the NVIDIA driver.
 No NVCC involved. Open-source CUDA compiler running a nuclear reactor
 benchmark on consumer gaming hardware.
@@ -103,7 +103,7 @@ GPU utilisation. This is what GPUs are for.
 
 The CPU code is compiled by GCC -O2, which has had forty years of
 optimisation passes lavished upon it by some of the best compiler
-engineers alive. The GPU code is compiled by BarraCUDA, which has
+engineers alive. The GPU code is compiled by Booth, which has
 had about three months and does no optimisation whatsoever -- no
 constant folding across blocks, no instruction scheduling, no
 register coalescing. The PTX goes in naive and the NVIDIA driver
@@ -112,7 +112,7 @@ JIT does what it can with the wreckage.
 ### Other Hardware
 
 The GPU kernel also compiles and runs on AMD MI300X (CDNA3, via
-BarraCUDA's `.hsaco` backend) and Tenstorrent hardware. Both of these
+Booth's `.hsaco` backend) and Tenstorrent hardware. Both of these
 are accessed by SSHing into remote VMs, which is a bit like performing
 open-heart surgery in Shanghai via Zoom while you're stuck in a
 basement with an AT&T connection. The kernel compiles, dispatches,
@@ -197,18 +197,48 @@ side of the Pacific.
 ## Build
 
 ```bash
-cd /c/dev/moa
 make        # release build (-O2)
 make test   # tests (-O0 -g, because optimisers hide bugs like
             # flatmates hide dishes)
 ```
 
+Kauri is header-only and lives in its own repo. The Makefile expects it at
+`C:/dev/kauri`, so point `KAURI` at wherever yours actually is:
+
+```bash
+git clone https://github.com/Zaneham/kauri.git ../kauri
+make KAURI=../kauri
+```
+
 Requires MinGW GCC and a functioning sense of humour.
+
+### Install, and CMake
+
+```bash
+make install PREFIX=/usr/local
+```
+
+That puts the binary in `bin/`, the sample decks in `share/moa/bench/`, and a
+package config in `lib/cmake/Moa/`. A release archive unpacks into the same
+shape, so pointing `CMAKE_PREFIX_PATH` at either one is enough:
+
+```cmake
+find_package(Moa 0.1 CONFIG REQUIRED)
+
+moa_add_case(godiva
+    INPUT ${Moa_BENCH_DIR}/godiva.inp
+    SEED 42
+    WORKING_DIRECTORY /path/with/a/data/dir)
+```
+
+`moa_add_case` runs a deck as part of your build and captures the log.
+`WORKING_DIRECTORY` matters because decks name their ENDF files by relative
+path. There's a worked example in `examples/cmake/`.
 
 ## Usage
 
 ```bash
-./moa bench/godiva.inp --verbose --seed 42
+./moa.exe bench/godiva.inp --verbose --seed 42
 ```
 
 You'll need ENDF nuclear data files from NNDC. Place them in `data/`.
@@ -296,7 +326,7 @@ you so it doesn't hit you in the face.
 
 ## Tests
 
-26 tests, 5 categories. All tests compile at `-O0 -g` because
+45 tests, 14 categories. All tests compile at `-O0 -g` because
 optimisers are the seagulls of the compiler world -- they swoop in,
 rearrange everything, and leave you wondering where your variable went.
 
@@ -305,7 +335,16 @@ rng    -- determinism, uniformity, jump, no-zero-state
 parse  -- FORTRAN E-notation, D-notation, integers
 xs     -- exact/interpolated/clamped lookup, macroscopic XS
 geom   -- sphere/plane/cylinder eval, ray tracing, cell finding
+lat    -- lattice cell finding, local and global coordinates
 trans  -- particle movement, histories, fission banking, tallies
+fixd   -- fixed-source runs, and one with no fission bank at all
+etally -- energy tally set up, init, score, normalise
+mesh   -- mesh tally init, score, normalise
+rmat   -- R-matrix cross-sections, at the resonance peak and away from it
+urr    -- unresolved resonance probability table sampling
+dopl   -- Doppler broadening, peak down and wings up
+thrm   -- Maxwellian and free-gas thermal scattering
+integ  -- transport end to end, scoring into an energy tally
 ```
 
 ## Dependencies
@@ -313,11 +352,13 @@ trans  -- particle movement, histories, fission banking, tallies
 - **Kauri** (`kauri.h`) -- arena allocator, bounds checking, string builder
 - **MinGW GCC** -- C99
 - **ENDF data** -- from NNDC (user-supplied)
-- Nothing else. No boost. No cmake. No node_modules. Just C and regret.
+- Nothing else. No boost. No node_modules. Just C and regret. CMake is
+  offered rather than required: the build is make, and the install rule
+  leaves a package config for anyone whose build is not.
 
 ## GPU Path
 
-`gpu/tp_kern.cu` compiles via [BarraCUDA](https://github.com/Zaneham/BarraCUDA)
+`gpu/tp_kern.cu` compiles via [Booth](https://github.com/Zaneham/Booth)
 to `.hsaco` (AMD) or `.ptx` (NVIDIA). Each GPU thread tracks one particle
 independently because neutrons are embarrassingly parallel -- they
 literally don't interact with each other. If only people were this

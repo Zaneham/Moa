@@ -70,31 +70,31 @@ TH_REG("geom", t_cg_plane)
 
 static void t_cg_find(void)
 {
-    static mo_prob_t prob;
-    memset(&prob, 0, sizeof(prob));
+    mo_prob_t *prob = &th_prob;
+    memset(prob, 0, sizeof(*prob));
 
     /* Sphere of radius 5 at origin */
-    cg_sph(&prob.surf[0], 0.0, 0.0, 0.0, 5.0);
-    prob.n_surf = 1;
+    cg_sph(&prob->surf[0], 0.0, 0.0, 0.0, 5.0);
+    prob->n_surf = 1;
 
     /* Cell 0: inside sphere (sense -1 on surface 0) */
-    prob.cell[0].n_half = 1;
-    prob.cell[0].surf[0] = 0;
-    prob.cell[0].sense[0] = -1;
-    prob.cell[0].mat = 0;
-    prob.cell[0].rho = 0.04794;
+    prob->cell[0].n_half = 1;
+    prob->cell[0].surf[0] = 0;
+    prob->cell[0].sense[0] = -1;
+    prob->cell[0].mat = 0;
+    prob->cell[0].rho = 0.04794;
 
     /* Cell 1: outside sphere (sense +1 on surface 0) */
-    prob.cell[1].n_half = 1;
-    prob.cell[1].surf[0] = 0;
-    prob.cell[1].sense[0] = 1;
-    prob.cell[1].mat = -1;  /* void */
+    prob->cell[1].n_half = 1;
+    prob->cell[1].surf[0] = 0;
+    prob->cell[1].sense[0] = 1;
+    prob->cell[1].mat = -1;  /* void */
 
-    prob.n_cell = 2;
+    prob->n_cell = 2;
 
-    CHEQ(cg_find(&prob, 0.0, 0.0, 0.0), 0);   /* origin → cell 0 */
-    CHEQ(cg_find(&prob, 3.0, 0.0, 0.0), 0);   /* inside → cell 0 */
-    CHEQ(cg_find(&prob, 10.0, 0.0, 0.0), 1);  /* outside → cell 1 */
+    CHEQ(cg_find(prob, 0.0, 0.0, 0.0), 0);   /* origin → cell 0 */
+    CHEQ(cg_find(prob, 3.0, 0.0, 0.0), 0);   /* inside → cell 0 */
+    CHEQ(cg_find(prob, 10.0, 0.0, 0.0), 1);  /* outside → cell 1 */
     PASS();
 }
 TH_REG("geom", t_cg_find)
@@ -103,29 +103,29 @@ TH_REG("geom", t_cg_find)
 
 static void t_cg_cross(void)
 {
-    static mo_prob_t prob;
+    mo_prob_t *prob = &th_prob;
     mo_part_t p;
     int s_hit;
     double d;
 
-    memset(&prob, 0, sizeof(prob));
+    memset(prob, 0, sizeof(*prob));
 
     /* Same sphere geometry as above */
-    cg_sph(&prob.surf[0], 0.0, 0.0, 0.0, 5.0);
-    prob.n_surf = 1;
+    cg_sph(&prob->surf[0], 0.0, 0.0, 0.0, 5.0);
+    prob->n_surf = 1;
 
-    prob.cell[0].n_half = 1;
-    prob.cell[0].surf[0] = 0;
-    prob.cell[0].sense[0] = -1;
-    prob.cell[0].mat = 0;
-    prob.cell[0].rho = 0.04794;
+    prob->cell[0].n_half = 1;
+    prob->cell[0].surf[0] = 0;
+    prob->cell[0].sense[0] = -1;
+    prob->cell[0].mat = 0;
+    prob->cell[0].rho = 0.04794;
 
-    prob.cell[1].n_half = 1;
-    prob.cell[1].surf[0] = 0;
-    prob.cell[1].sense[0] = 1;
-    prob.cell[1].mat = -1;
+    prob->cell[1].n_half = 1;
+    prob->cell[1].surf[0] = 0;
+    prob->cell[1].sense[0] = 1;
+    prob->cell[1].mat = -1;
 
-    prob.n_cell = 2;
+    prob->n_cell = 2;
 
     /* Particle at origin, heading +x */
     memset(&p, 0, sizeof(p));
@@ -135,13 +135,13 @@ static void t_cg_cross(void)
     p.alive = 1;
 
     /* Should find surface at d=5 */
-    d = cg_next(&prob, &p, &s_hit);
+    d = cg_next(prob, &p, &s_hit);
     CHFLT(d, 5.0, 1e-6);
     CHEQ(s_hit, 0);
 
     /* Move to surface and cross */
     tp_move(&p, d);
-    int ok = cg_cross(&prob, &p, s_hit);
+    int ok = cg_cross(prob, &p, s_hit);
 
     /* Should have crossed into void cell and died */
     CHEQ(ok, 0);
