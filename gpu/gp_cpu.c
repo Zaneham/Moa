@@ -1,35 +1,6 @@
-/* gp_cpu.c -- run the GPU kernel on the CPU, no GPU in the building.
- *
- * Same kernel, same physics, different muscle. Where gp_host.c hauls the
- * data over to an AMD card via HSA and gp_nv.c does the NVIDIA two-step,
- * this one points BarraCUDA's --cpu backend at gpu/tp_kern.cu, gets back a
- * plain x86-64 object with gp_kern in it, and just calls the thing. No
- * upload, no download, no kernarg origami: the kernel reads host pointers
- * straight off the stack like the honest C function it secretly compiled
- * down to.
- *
- * The SIMT bit is BarraCUDA's doing. The --cpu backend wraps the kernel
- * body in a thread loop and runs the threads one after another, so a
- * single call with the thread count tacked on the end covers a whole
- * launch. block_id is 0, grid_dim is 1, block_dim is the thread count, so
- * threadIdx.x sweeps 0 up to n_src and tid lands on a different particle
- * each lap. One call, every particle, no warps required.
- *
- * Why this exists: it is the only way to run Moa's actual GPU kernel, the
- * one BarraCUDA compiles, on a machine with no GPU, which is to say on a
- * CI runner. So it stands as the k_eff guard that proves a change to the
- * compiler did not quietly bend the physics out of shape. If Godiva still
- * comes back critical after the kernel has been through the full BarraCUDA
- * pipeline, the codegen is honest.
- *
- * One thing this host does that the HSA one never got round to: it feeds
- * the angular (mu-bar) and discrete-level tables the kernel asks for. The
- * kernel grew MF4 angular scatter and MF3 inelastic levels, and gp_host.c
- * was never updated to match, so it ships a nuclide header that is the
- * wrong shape and three pointers short. Here the header is built to the
- * kernel's real layout and the tables are flattened in alongside the cross
- * sections, so the inelastic and anisotropic paths run the way they read.
- */
+/* gp_cpu.c -- run the GPU kernel on the CPU, no card in the building.
+ * Booth's --cpu backend wraps the body in a thread loop, so one call with
+ * the thread count covers a whole launch. This is the CI k_eff guard. */
 
 #include "gp_host.h"
 #include <string.h>
@@ -266,10 +237,7 @@ fail:
 }
 
 /* ---- gp_batch ----
- * Build this batch's particles and RNG state, call the kernel once with
- * the particle count as the thread count, then read the fission bank back.
- * Everything is host memory, so the call hands the kernel real pointers and
- * the answers are sitting in the same buffers the moment it returns. */
+ * All host memory, so the answers are in the same buffers on return. */
 
 int gp_batch(gp_ctx_t *ctx, mo_prob_t *prob,
              const mo_site_t *src_bank, int n_src,

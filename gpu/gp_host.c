@@ -1,18 +1,6 @@
-/* gp_host.c -- Host-side GPU launcher
- *
- * The boring but essential part: marshal CPU data to GPU format,
- * convert double to float, upload, dispatch, download, convert back.
- * Like being a translator at the United Nations, except one side
- * speaks double-precision and the other only understands float.
- *
- * Uses BarraCUDA's bc_runtime.h to talk to the AMD GPU via HSA.
- * Linux/ROCm only — this file won't compile on Windows because
- * dlopen doesn't exist there and HSA is an AMD-on-Linux affair.
- *
- * The kernel (tp_kern.cu → tp_kern.hsaco) is loaded at init
- * and dispatched once per batch. All geometry and nuclear data
- * is uploaded once; only particles and RNG state change per batch.
- */
+/* gp_host.c -- host-side launcher for AMD via HSA. Linux/ROCm only.
+ * Geometry and nuclear data upload once at init; particles and RNG
+ * state are the only things that change per batch. */
 
 #include "gp_host.h"
 #include "C:/dev/compilers/barracuda/src/runtime/bc_runtime.h"
@@ -460,11 +448,8 @@ gp_batch(gp_ctx_t *ctx, mo_prob_t *prob,
         }
     }
 
-    /* ---- Build kernel arguments ---- */
-    /* BarraCUDA kernarg layout: every param at 8-byte stride (param_idx*8).
-     * After user params: hidden args (block_count_x/y/z, group_size_x/y/z).
-     * Then snap pointer if snap mode.
-     * Total = 26 user params × 8 + 24 hidden [+ 8 snap] bytes. */
+    /* Kernarg layout, 8-byte stride per param, then six hidden args and
+     * a snap pointer if snap mode. 26*8 + 24 [+ 8]. */
     float k_eff_f = (float)prob->k_eff;
 
     unsigned char args[280];

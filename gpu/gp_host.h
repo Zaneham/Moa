@@ -1,15 +1,5 @@
-/* gp_host.h -- GPU transport host API
- *
- * Interface between Moa's CPU world and BarraCUDA's GPU world.
- * Three functions, one context struct, zero drama.
- *
- * Usage:
- *   gp_ctx_t ctx;
- *   gp_init(&ctx, prob, "gpu/tp_kern.hsaco");
- *   for each batch:
- *     gp_batch(&ctx, prob, src_bank, n_src, fis_bank, &n_fis);
- *   gp_free(&ctx);
- */
+/* gp_host.h -- GPU transport host API. gp_init once, gp_batch per
+ * batch, gp_free at the end. */
 
 #ifndef GP_HOST_H
 #define GP_HOST_H
@@ -47,11 +37,8 @@ typedef struct {
     void *d_nnu;
     void *d_nres;
 
-    /* angular (mu-bar) and discrete-level tables. The HSA host never
-     * wired these up, but the kernel reads them when a nuclide carries
-     * MF4 angular data or MF3 inelastic levels, so the CPU host that runs
-     * the kernel honestly has to feed them. NULL/zero-length on the HSA
-     * path, where they sit harmlessly ignored. */
+    /* mu-bar and discrete-level tables. NULL on the HSA path, which
+     * never wired them up; the CPU host feeds them properly. */
     void *d_muE;
     void *d_muV;
     void *d_levQ;

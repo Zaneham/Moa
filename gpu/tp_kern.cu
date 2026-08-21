@@ -1,27 +1,6 @@
-/* tp_kern.cu -- GPU transport kernel (GODIVA edition)
- *
- * Monte Carlo neutron transport on AMD GPUs via BarraCUDA.
- * One thread per particle, because neutrons are the original
- * social distancers -- they don't interact with each other,
- * only with the geometry and nuclear data.
- *
- * All float, all the time. Double precision is for people
- * who measure curtains before buying them. We're doing
- * Monte Carlo -- the statistical error dwarfs the float
- * precision loss like a moa dwarfs a kiwi.
- *
- * GODIVA -- Go Diva! First real-world BarraCUDA workload.
- * If this works, we've built a nuclear reactor simulator
- * that compiles through a hand-rolled CUDA compiler onto
- * AMD hardware. The audacity is the point.
- *
- * Everything is inlined into one monolithic kernel because
- * BarraCUDA doesn't do device function calls yet. NVIDIA's
- * compiler would inline everything anyway, so we're just
- * doing its job for it. More honest this way.
- *
- * Target: MI300X (gfx942, CDNA3) via BarraCUDA -> .hsaco luv
- */
+/* tp_kern.cu -- GPU transport kernel, Godiva.
+ * One thread per particle, all float, everything inlined into one
+ * __global__ because Booth has no device calls yet. Target gfx942. */
 
 /* ---- Constants ---- */
 
@@ -162,13 +141,7 @@ struct gp_site_t {
 #define GP_MOVE(p, d) do { (p).x += (d) * (p).u; (p).y += (d) * (p).v; (p).z += (d) * (p).w; } while(0)
 
 
-/* ==== THE KERNEL ====
- * One function to rule them all, one function to find them,
- * one function to bring them all, and in the wavefront bind them.
- *
- * Everything from geometry to physics to tallying, inlined
- * into a single __global__. This is what happens when your
- * compiler is younger than the code it compiles. */
+/* ---- The kernel ---- */
 
 __global__ void gp_kern(
     gp_part_t  *parts,
@@ -503,14 +476,8 @@ __global__ void gp_kern(
             }
         }
 
-        /* ---- Discriminant clamp fallback ----
-         * If d_surf is INF and the particle is in a material
-         * cell, float32 cancellation killed the discriminant.
-         * A particle inside a convex cell MUST intersect its
-         * boundary -- disc < 0 is always float error here.
-         * Redo intersection with disc clamped to max(0,disc).
-         * Only fires ~20-35 times per 10K batch, so the
-         * branch cost is negligible. */
+        /* INF inside a material cell is float32 cancellation, not a
+         * miss. Redo with disc clamped. ~20-35 per 10K batch. */
         if (d_surf > 1.0e20f && cells[p.cell].mat >= 0) {
             int nh  = cells[p.cell].n_half;
             int off = cells[p.cell].sh_off;
@@ -628,11 +595,8 @@ __global__ void gp_kern(
             }
             GP_MOVE(p, d_coll);
 
-            /* ---- Post-collision cell sanity check ----
-             * Last resort: if particle is outside its cell
-             * after collision (float overshoot), kill it.
-             * The discriminant clamp above should prevent
-             * most inf_inside cases, but belt-and-braces. */
+            /* Belt and braces. Float overshoot can still land it
+             * outside the cell it just collided in. */
             {
                 int ch_nh  = cells[p.cell].n_half;
                 int ch_off = cells[p.cell].sh_off;
@@ -717,20 +681,8 @@ __global__ void gp_kern(
             }
             p.wt *= (1.0f - sig_abs / xs.sig_t);
 
-            /* ---- Scatter (inline gp_scat) ----
-             * Elastic nuclide selection + mu-bar lookup live at the
-             * TOP LEVEL (not inside an else branch). BarraCUDA's PTX
-             * codegen silently drops code inside else branches of
-             * large if/else blocks -- discovered empirically after
-             * three rounds of variable renaming didn't fix it.
-             *
-             * Structure: select elastic nuclide, compute mu-bar,
-             * THEN branch for inelastic (levels/evap + isotropic)
-             * vs elastic (delta-Wigner with pre-computed mu-bar).
-             *
-             * Discrete levels: for U-235 at 1-2 MeV, Q1=77 eV
-             * drops ~0.1% energy. Evaporation was losing ~75%.
-             * Like estimating a parking fine by the cost of the car. */
+            /* Discrete levels matter. U-235 at 1-2 MeV drops ~0.1%
+             * per scatter; evaporation was losing ~75%. */
             {
                 /* ---- ELASTIC NUCLIDE SELECTION (always) ---- */
                 float sA = 1.0f;
@@ -783,13 +735,8 @@ __global__ void gp_kern(
                     }
                 }
 
-                /* ---- SCATTER TYPE DECISION ----
-                 * Natural if/else now that NV_MAX_PCOPY is 8192.
-                 * The root cause of the "else dropping" bug was
-                 * PHI copy buffer overflow at 2048 -- every
-                 * dropped copy meant a variable silently kept
-                 * its wrong value at a merge point. Three days
-                 * of kernel contortions, and it was a #define. */
+                /* The "else branch dropped" bug was PHI copy overflow
+                 * at NV_MAX_PCOPY 2048. It is 8192 now. */
                 float sig_scat = xs.sig_el + xs.sig_in;
                 float xi_br;
                 GP_RDBL(rng, xi_br);

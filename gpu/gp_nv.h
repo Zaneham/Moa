@@ -1,16 +1,5 @@
-/* gp_nv.h -- NVIDIA GPU transport host API
- *
- * Same interface as gp_host.h, different engine. If gp_host.h
- * is a Morris Minor with HSA under the bonnet, this is a Toyota
- * Hilux with CUDA. Both get you there, one just works everywhere
- * without needing a specific brand of petrol station.
- *
- * Usage:
- *   gp_ctx_t ctx;
- *   gp_init(&ctx, prob, "gpu/tp_kern.ptx");
- *   gp_batch(&ctx, prob, src_bank, n_src, fis_bank, &n_fis);
- *   gp_free(&ctx);
- */
+/* gp_nv.h -- same interface as gp_host.h, CUDA underneath instead
+ * of HSA. Takes a .ptx rather than a .hsaco. */
 
 #ifndef GP_NV_H
 #define GP_NV_H
@@ -18,11 +7,7 @@
 #include "../moa.h"
 #include "C:/dev/compilers/barracuda/src/nvidia/nv_rt.h"
 
-/* ---- ABEND Allocation Tracking ----
- * Mainframe-style fault diagnostics, now on NVIDIA.
- * IBM solved crash diagnostics in the 1960s. We're catching up
- * sixty years late, on a GPU, targeting a vendor that won't
- * tell us what the silicon actually does. Progress. */
+/* ---- ABEND allocation tracking ---- */
 
 #define GP_MAX_ALLOC  32
 #define GP_MAX_ALBL   24

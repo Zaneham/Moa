@@ -1,18 +1,6 @@
-/* gp_nv.c -- NVIDIA host-side GPU launcher
- *
- * The same boring-but-essential marshalling as gp_host.c, but
- * talking to NVIDIA via the CUDA Driver API instead of AMD via HSA.
- * Double → float, upload, dispatch, download, float → double.
- *
- * Uses BarraCUDA's nv_rt.h for GPU dispatch. Loads nvcuda.dll
- * at runtime — no CUDA SDK needed. Works on Windows and Linux,
- * because NVIDIA actually ships their driver everywhere. Novel.
- *
- * The kernel (tp_kern.cu → tp_kern.ptx) is JIT compiled by the
- * driver's PTX assembler. We write text, they do the rest.
- * It's like posting a letter and trusting the postal service.
- * Which, admittedly, requires a certain optimism about Royal Mail.
- */
+/* gp_nv.c -- host-side launcher for NVIDIA via the CUDA Driver API.
+ * Loads nvcuda.dll at runtime, so no SDK needed. The PTX is JIT
+ * compiled by the driver's assembler. */
 
 #include "gp_nv.h"
 #include <string.h>
@@ -76,11 +64,9 @@ gp_bstr(int chk)
     }
 }
 
-/* ---- ABEND: Dump ----
- * When the kernel faults, produce a structured dump that would
- * make an IBM systems programmer shed a single tear of pride.
- * CUDA doesn't give us a fault address like HSA does, but we
- * can still print the allocation map and breadcrumb state. */
+/* ---- ABEND: dump ----
+ * No fault address from CUDA, unlike HSA. Allocation map and
+ * breadcrumbs are what is left. */
 
 static void
 gp_abnd(gp_ctx_t *ctx, int n_part, const char *reason)
@@ -117,11 +103,8 @@ gp_abnd(gp_ctx_t *ctx, int n_part, const char *reason)
         fprintf(out, "\n");
     }
 
-    /* ---- Breadcrumb Recovery ----
-     * If using mapped host memory, we can read the breadcrumbs directly
-     * from host RAM — the GPU wrote there via PCIe, and the data survives
-     * context corruption. If using device memory, try a D2H copy (which
-     * will probably fail after CUDA_ERROR_ILLEGAL_ADDRESS, but hey). */
+    /* Mapped host memory survives context corruption, so read it
+     * directly. Device memory needs a D2H that will likely fail. */
     if (n_part > 0 && (ctx->h_dbg || ctx->d_dbg)) {
         int cap = n_part;
         if (cap > 4096) cap = 4096;
