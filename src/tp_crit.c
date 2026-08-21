@@ -227,6 +227,7 @@ tc_run(mo_prob_t *prob)
     /* Initialise tallies — the real init, not the per-batch zero */
     tl_init(&prob->tl_flux);
     tl_init(&prob->tl_fiss);
+    tl_init(&prob->tl_dpa);
 
     /* Generate initial source */
     tc_src(prob, src_bank, np);
@@ -248,6 +249,7 @@ tc_run(mo_prob_t *prob)
         /* Reset per-batch accumulators */
         tl_zero(&prob->tl_flux);
         tl_zero(&prob->tl_fiss);
+        tl_zero(&prob->tl_dpa);
 
         /* Zero energy tally batch accumulators */
         if (prob->etl_flux.active) {
@@ -407,6 +409,7 @@ tc_run(mo_prob_t *prob)
             /* Fold tallies into running statistics */
             tl_norm(&prob->tl_flux, np);
             tl_norm(&prob->tl_fiss, np);
+            tl_norm(&prob->tl_dpa, np);
             if (prob->etl_flux.active)
                 te_norm(&prob->etl_flux, np);
             if (prob->mesh && prob->mesh->active)
@@ -503,6 +506,39 @@ tc_run(mo_prob_t *prob)
             printf("     %4d  %3d  %14.5e  %12.3e  %14.5e  %12.3e\n",
                    c, prob->cell[c].mat,
                    f_mean, f_sdev, r_mean, r_sdev);
+        }
+    }
+
+    /* ---- Displacement damage ----
+     * Displacements per source neutron, in the same normalisation as
+     * the flux tally, so dpa needs a further divide by atom density
+     * and cell volume. Only cells whose material carries a DPA card
+     * score anything. */
+    if (k_cnt > 0) {
+        int c, any = 0;
+        for (c = 0; c < prob->n_mat; c++)
+            if (prob->mat[c].ed > 0.0) { any = 1; break; }
+
+        if (any) {
+            printf("\n     ---- Displacement Damage (%d active batches) ----\n",
+                   k_cnt);
+            printf("     %4s  %3s  %8s  %6s  %14s  %12s\n",
+                   "cell", "mat", "Ed (eV)", "model", "displacements",
+                   "+/- sigma");
+
+            for (c = 0; c < prob->n_cell; c++) {
+                int mid = prob->cell[c].mat;
+                double d_mean, d_sdev;
+
+                if (mid < 0 || mid >= prob->n_mat) continue;
+                if (prob->mat[mid].ed <= 0.0) continue;
+
+                tl_stat(&prob->tl_dpa, c, k_cnt, &d_mean, &d_sdev);
+                printf("     %4d  %3d  %8.1f  %6s  %14.5e  %12.3e\n",
+                       c, mid, prob->mat[mid].ed,
+                       prob->mat[mid].b_arc < 0.0 ? "arc" : "NRT",
+                       d_mean, d_sdev);
+            }
         }
     }
 

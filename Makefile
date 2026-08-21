@@ -13,6 +13,9 @@ CFLAGS   = -std=c99 $(WARNS) -O2 -I.
 TFLAGS   = -std=c99 $(WARNS) -O0 -g -I.
 LDFLAGS  = -lm
 
+FC       = gfortran
+FFLAGS   = -std=f2008 -Wall -Wextra -O2 -Jmod
+
 # Kauri path. Override on the command line for a non-Windows build, e.g.
 # a CI runner with the repo checked out elsewhere: make KAURI=../kauri
 KAURI    = C:/dev/kauri
@@ -64,12 +67,14 @@ SRC      = src/rng.c src/nd_parse.c src/nd_xs.c src/nd_res.c src/nd_rmat.c \
            src/csg.c src/cg_lat.c \
            src/tl_score.c src/tl_ebin.c src/tl_mesh.c \
            src/tp_loop.c src/tp_crit.c src/tp_fixd.c src/io_input.c
+FSRC     = src/dm_dpa.f90
 MAIN_SRC = src/main.c
 TEST_SRC = tests/tmain.c tests/trng.c tests/tparse.c tests/txs.c \
-           tests/tgeom.c tests/ttrans.c tests/tnew.c
+           tests/tgeom.c tests/ttrans.c tests/tnew.c tests/tdpa.c
 
 # Objects (release)
 OBJ      = $(SRC:.c=.o)
+FOBJ     = $(FSRC:.f90=.o)
 MAIN_OBJ = $(MAIN_SRC:.c=.o)
 
 # Objects (test — built in tests/obj/ to avoid clobbering release .o)
@@ -101,11 +106,11 @@ VSED = sed -e 's/@MOA_VERSION@/$(VERSION)/g' \
 all: $(BIN)
 
 ifneq ($(GPU_OBJ),)
-$(BIN): $(OBJ) $(MAIN_OBJ) $(GPU_OBJ)
-	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+$(BIN): $(OBJ) $(FOBJ) $(MAIN_OBJ) $(GPU_OBJ)
+	$(FC) -o $@ $^ $(LDFLAGS)
 else
-$(BIN): $(OBJ) $(MAIN_OBJ)
-	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+$(BIN): $(OBJ) $(FOBJ) $(MAIN_OBJ)
+	$(FC) -o $@ $^ $(LDFLAGS)
 endif
 
 tests/obj:
@@ -119,8 +124,8 @@ tests/obj/%.o: src/%.c moa.h | tests/obj
 tests/obj/%.o: tests/%.c moa.h tests/tharns.h | tests/obj
 	$(CC) $(TFLAGS) -c -o $@ $<
 
-$(TEST_BIN): $(TEST_SOBJ) $(TEST_TOBJ)
-	$(CC) $(TFLAGS) -o $@ $^ $(LDFLAGS)
+$(TEST_BIN): $(TEST_SOBJ) $(TEST_TOBJ) $(FOBJ)
+	$(FC) -o $@ $^ $(LDFLAGS)
 
 test: $(TEST_BIN)
 	./$(TEST_BIN)
@@ -128,6 +133,12 @@ test: $(TEST_BIN)
 # Compile rules (release)
 src/%.o: src/%.c moa.h
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+mod:
+	mkdir -p mod
+
+src/%.o: src/%.f90 | mod
+	$(FC) $(FFLAGS) -c -o $@ $<
 
 # GPU compile rules (GPU=1 only)
 ifeq ($(GPU),1)
@@ -197,4 +208,4 @@ uninstall:
 
 clean:
 	rm -f src/*.o $(BIN) $(TEST_BIN) gpu/*.o gpu/*.hsaco gpu/*.ptx
-	rm -rf tests/obj
+	rm -rf tests/obj mod

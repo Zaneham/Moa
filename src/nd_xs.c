@@ -97,6 +97,32 @@ xs_look(const mo_nucl_t *nuc, double E,
     }
 }
 
+/* ---- Damage energy lookup ----
+ * MT444 only, so it stays out of xs_look's argument list. Returns
+ * eV-barns, or zero where the evaluation carries no MT444. */
+
+double
+xs_dmg(const mo_nucl_t *nuc, double E)
+{
+    int lo = 0, hi = nuc->n_pts - 1, mid;
+    double dE, f;
+
+    if (!nuc->has_dm || hi <= 0)   return 0.0;
+    if (E <= nuc->E[0])            return nuc->xs_dm[0];
+    if (E >= nuc->E[hi])           return nuc->xs_dm[hi];
+
+    KA_GUARD(g, 20);
+    while (lo + 1 < hi && g--) {
+        mid = (lo + hi) / 2;
+        if (E < nuc->E[mid]) hi = mid;
+        else                 lo = mid;
+    }
+
+    dE = nuc->E[hi] - nuc->E[lo];
+    f  = (dE > 1.0e-30) ? (E - nuc->E[lo]) / dE : 0.0;
+    return nuc->xs_dm[lo] + f * (nuc->xs_dm[hi] - nuc->xs_dm[lo]);
+}
+
 /* ---- Macroscopic cross-sections ----
  * Sum over all nuclides in the cell's material, weighted by
  * atom density and atom fraction.
@@ -138,6 +164,7 @@ xs_macro(const mo_prob_t *prob, int cell, double E)
         xs.sig_a  += rho_f * sa;
         xs.sig_f  += rho_f * sf;
         xs.sig_el += rho_f * sel;
+        xs.sig_dm += rho_f * xs_dmg(&prob->nucl[nid], E);
 
         /* Nu-bar: weight by fission rate contribution */
         if (sf > 0.0) {

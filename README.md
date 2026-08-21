@@ -42,13 +42,13 @@ iteration with 100 total batches (20 inactive).
 
 | Benchmark          | Computed k_eff          | Reference k_eff     | Leakage |
 |--------------------|-------------------------|---------------------|---------|
-| Godiva (10K, 1T)   | 0.99501 +/- 0.00120    | 1.0000 +/- 0.0010   | 82.4%   |
-| Godiva (10K, 13T)  | 0.99521 +/- 0.00147    | 1.0000 +/- 0.0010   | 82.3%   |
-| Godiva (50K, 1T)   | 0.99500 +/- 0.00053    | 1.0000 +/- 0.0010   | 82.3%   |
-| Godiva (50K, 13T)  | 0.99488 +/- 0.00051    | 1.0000 +/- 0.0010   | 82.3%   |
-| Jezebel (10K, 1T)  | 0.97881 +/- 0.00120    | 1.0000 +/- 0.0020   | 92.0%   |
-| Jezebel (10K, 13T) | 0.98001 +/- 0.00124    | 1.0000 +/- 0.0020   | 92.0%   |
-| Flattop (10K, 13T) | 0.99910 +/- 0.00135    | 1.0000 +/- 0.0030   | 38.4%   |
+| Godiva (10K, 1T)   | 0.99501 +/- 0.00120     | 1.0000 +/- 0.0010   | 82.4%   |
+| Godiva (10K, 13T)  | 0.99521 +/- 0.00147     | 1.0000 +/- 0.0010   | 82.3%   |
+| Godiva (50K, 1T)   | 0.99500 +/- 0.00053     | 1.0000 +/- 0.0010   | 82.3%   |
+| Godiva (50K, 13T)  | 0.99488 +/- 0.00051     | 1.0000 +/- 0.0010   | 82.3%   |
+| Jezebel (10K, 1T)  | 0.97881 +/- 0.00120     | 1.0000 +/- 0.0020   | 92.0%   |
+| Jezebel (10K, 13T) | 0.98001 +/- 0.00124     | 1.0000 +/- 0.0020   | 92.0%   |
+| Flattop (10K, 13T) | 0.99910 +/- 0.00135     | 1.0000 +/- 0.0030   | 38.4%   |
 
 ### CPU Performance
 
@@ -77,7 +77,7 @@ benchmark on consumer gaming hardware.
 #### Godiva (bare sphere, ~4 collisions/particle)
 
 | Particles  | CPU (1 thread)  | GPU (RTX 4060 Ti) | Speedup | k_eff              |
-|------------|-----------------|--------------------|---------|--------------------|
+|------------|-----------------|--------------------|---------|-------------------|
 | 1,000,000  | 117,127 p/s     | 406,750 p/s        | 3.5x    | 0.995 +/- 0.0001  |
 | 5,000,000  | 122,841 p/s     | 421,352 p/s        | 3.4x    | 0.995 +/- 0.0001  |
 | 10,000,000 | --              | 421,769 p/s        | --      | 0.995 +/- 0.0003  |
@@ -85,7 +85,7 @@ benchmark on consumer gaming hardware.
 #### Flattop (reflected sphere, ~200 collisions/particle)
 
 | Particles  | CPU (13 threads, Xeon) | GPU (RTX 4060 Ti) | k_eff              |
-|------------|------------------------|--------------------|--------------------|
+|------------|------------------------|--------------------|-------------------|
 | 10,000     | 2,351 p/s              | 37,206 p/s         | 0.995 +/- 0.028   |
 | 100,000    | --                     | 82,762 p/s         | 0.997 +/- 0.0008  |
 | 1,000,000  | --                     | 91,013 p/s         | 0.997 +/- 0.0001  |
@@ -210,8 +210,10 @@ git clone https://github.com/Zaneham/kauri.git ../kauri
 make KAURI=../kauri
 ```
 
-Requires MinGW GCC and a functioning sense of humour.
+Requires MinGW GCC, gfortran for the damage module, and a functioning
+sense of humour.
 
+Segments of this will be written in Fortran as I don't want to write so many loops anymmore.
 ### Install, and CMake
 
 ```bash
@@ -266,6 +268,7 @@ src/tl_mesh.c   3D Cartesian mesh tallies.
 src/tp_loop.c   Transport loop. One neutron's entire life story.
 src/tp_crit.c   Power iteration. k-eigenvalue from fission banking.
 src/tp_fixd.c   Fixed-source transport driver.
+src/dm_dpa.f90  Displacement damage. NRT and arc-dpa, in Fortran.
 src/io_input.c  Input parser. Cards, like it's 1965.
 src/main.c      CLI driver. The front door.
 ```

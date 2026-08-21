@@ -84,6 +84,24 @@ tl_fiss(mo_taly_t *t, int reg, double wt, double nu,
     t->bat[reg] += wt * nu * sig_f / sig_t;
 }
 
+/* Damage energy per collision is sig_dm/sig_t, which is what the
+ * NRT and arc-dpa models want. Scores displacements, not dpa: the
+ * division by atom density belongs at reporting. */
+
+void
+tl_dmg(mo_taly_t *t, int reg, double wt, double sig_dm, double sig_t,
+       double ed, double b, double c)
+{
+    double tdam, nu;
+
+    if (KA_CHK(reg, MO_MAX_REG)) return;
+    if (ed <= 0.0 || sig_t < 1.0e-30 || sig_dm <= 0.0) return;
+
+    tdam = sig_dm / sig_t;
+    nu   = (b < 0.0) ? dm_arc1(tdam, ed, b, c) : dm_nrt1(tdam, ed);
+    t->bat[reg] += wt * nu;
+}
+
 /* ---- Batch normalisation ----
  * After each batch, divide bat[] by n_part to get per-particle
  * averages, fold into running sum[] and sq[], then zero bat[].

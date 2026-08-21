@@ -12,7 +12,7 @@
  *   MF1/MT451 — general info (AWR)
  *   MF1/MT452 — nu-bar (neutrons per fission)
  *   MF3       — cross-section data (MT1=total, MT2=elastic,
- *               MT18=fission, MT102=capture)
+ *               MT18=fission, MT102=capture, MT444=damage energy)
  *
  * IMPORTANT: each MF3 reaction has its OWN energy grid. We parse
  * MT1 first (always first in ENDF ordering), use its grid as master,
@@ -640,6 +640,11 @@ nd_load(mo_nucl_t *nuc, const char *path, int za)
                     nd_interp(tmp_e, tmp_y, np,
                               nuc->E, nuc->xs_a, nuc->n_pts);
                     got_cap = 1;
+                } else if (mt == 444 && nuc->n_pts > 0) {
+                    /* MT444: damage energy production, eV-barns */
+                    nd_interp(tmp_e, tmp_y, np,
+                              nuc->E, nuc->xs_dm, nuc->n_pts);
+                    nuc->has_dm = 1;
                 }
             }
             /* Skip to SEND (catches any remaining records) */
@@ -708,5 +713,73 @@ nd_load(mo_nucl_t *nuc, const char *path, int za)
                nuc->mu_bar[nuc->n_mu - 1]);
     }
 
+    return 0;
+}
+
+/* ---- Damage energy from a second file ----
+ * Raw evaluations carry no MT444; NJOY's HEATR writes it into a PENDF,
+ * which is still ENDF-6 so this parser handles it. Takes MT444 alone and
+ * leaves the resonance data to nd_load, since a PENDF has already
+ * linearised the resonances this code reconstructs itself.
+ *
+ * Must run after nd_load: it interpolates onto that master grid. */
+
+int
+nd_dmg(mo_nucl_t *nuc, const char *path)
+{
+    FILE *f;
+    char  line[96];
+    int   mf, mt, checked = 0, got = 0;
+
+    static double tmp_e[MO_MAX_EPTS], tmp_y[MO_MAX_EPTS];
+
+    if (nuc->n_pts <= 0) {
+        fprintf(stderr, "moa: DAMAGE for ZA=%d before its ENDF card\n",
+                nuc->ZA);
+        return -1;
+    }
+
+    f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "moa: cannot open damage file: %s\n", path);
+        return -1;
+    }
+
+    KA_GUARD(g, 500000);
+    while (g-- && nd_read(line, f) == 0) {
+        mf = nd_mf(line);
+        mt = nd_mt(line);
+
+        /* One ZA check, so Fe damage cannot land on a uranium grid. */
+        if (mf == 1 && mt == 451 && !checked) {
+            int za = (int)nd_fval(line, 11);
+            checked = 1;
+            if (za != nuc->ZA) {
+                fprintf(stderr, "moa: %s holds ZA=%d, expected %d\n",
+                        path, za, nuc->ZA);
+                fclose(f);
+                return -1;
+            }
+        }
+
+        if (mf == 3 && mt == 444) {
+            int np = nd_tab1(f, tmp_e, tmp_y, MO_MAX_EPTS);
+            if (np > 0) {
+                nd_interp(tmp_e, tmp_y, np,
+                          nuc->E, nuc->xs_dm, nuc->n_pts);
+                nuc->has_dm = 1;
+                got = 1;
+            }
+            break;
+        }
+    }
+
+    fclose(f);
+
+    if (!got) {
+        fprintf(stderr, "moa: no MF3/MT444 in %s\n", path);
+        return -1;
+    }
+    printf("moa: ZA=%d: MT444 damage energy from %s\n", nuc->ZA, path);
     return 0;
 }

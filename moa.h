@@ -171,6 +171,12 @@ typedef struct {
     double xs_el[MO_MAX_EPTS];      /* elastic scatter xs        */
     double nu[MO_MAX_EPTS];         /* nu-bar (n/fission)        */
 
+    /* MF3/MT444 damage energy production, eV-barns rather than barns.
+     * Zero unless has_dm says otherwise; plenty of evaluations ship
+     * without it and NJOY's HEATR is where it usually comes from. */
+    int    has_dm;                   /* MT444 present             */
+    double xs_dm[MO_MAX_EPTS];      /* damage energy prod (eV-b) */
+
     /* MF2 resonance data — resolved region only.
      * Below EH, MF3 gives only the smooth background (~0 for
      * U-235). The actual cross-section requires adding the
@@ -225,6 +231,11 @@ typedef struct {
     int    nuc_id[MO_MAX_MNUC];     /* nuclide pool indices      */
     double frac[MO_MAX_MNUC];       /* atom fractions            */
     int    sab_id[MO_MAX_MNUC];     /* S(α,β) table per nuc, -1=none */
+
+    /* Displacement damage. ed <= 0 disables the dpa tally for this
+     * material; b_arc < 0 switches NRT for arc-dpa. */
+    double ed;                       /* displacement threshold (eV) */
+    double b_arc, c_arc;             /* arc-dpa fits, 0 = NRT only  */
 } mo_mat_t;
 
 /* ---- Tally ----
@@ -256,6 +267,7 @@ typedef struct {
     double sig_f;     /* fission (1/cm)                  */
     double sig_el;    /* elastic scatter (1/cm)           */
     double sig_in;    /* inelastic scatter (1/cm)         */
+    double sig_dm;    /* damage energy production (eV/cm) */
     double nu_bar;    /* avg neutrons per fission         */
     int    fiss_za;   /* ZA of dominant fissile nuclide   */
 } mo_xs_t;
@@ -366,6 +378,7 @@ typedef struct {
     /* tallies */
     mo_taly_t  tl_flux;              /* flux tally               */
     mo_taly_t  tl_fiss;              /* fission rate tally       */
+    mo_taly_t  tl_dpa;               /* displacement tally       */
     mo_etly_t  etl_flux;             /* energy-binned flux tally */
     mo_mtly_t  *mesh;                /* mesh tally (heap, ~6 MB) */
 
@@ -411,12 +424,14 @@ void     rn_jump(mo_rng_t *r);
 double   nd_fval(const char *s, int n);
 int      nd_ival(const char *s);
 int      nd_tab1(FILE *f, double *x, double *y, int max_pts);
+int      nd_dmg (mo_nucl_t *nuc, const char *path);
 int      nd_load(mo_nucl_t *nuc, const char *path, int za);
 
 /* nd_xs.c */
 void     xs_look(const mo_nucl_t *nuc, double E,
                  double *st, double *sa, double *sf, double *sel, double *nu);
 mo_xs_t  xs_macro(const mo_prob_t *prob, int cell, double E);
+double   xs_dmg (const mo_nucl_t *nuc, double E);
 
 /* nd_res.c */
 void     rs_eval(const mo_nucl_t *nuc, double E,
@@ -441,8 +456,17 @@ void     tl_fiss(mo_taly_t *t, int reg, double wt, double nu,
                  double sig_f, double sig_t);
 void     tl_stat(const mo_taly_t *t, int reg, int n_bat,
                  double *mean, double *sdev);
+void     tl_dmg (mo_taly_t *t, int reg, double wt, double sig_dm,
+                 double sig_t, double ed, double b, double c);
 void     tl_norm(mo_taly_t *t, int n_part);
 void     tl_zero(mo_taly_t *t);
+
+/* dm_dpa.f90 -- displacements per atom, tdam and ed in eV */
+double   dm_nrt1(double tdam, double ed);
+double   dm_arc1(double tdam, double ed, double b, double c);
+void     dm_nrtv(const double *tdam, double ed, double *nu, int n);
+void     dm_arcv(const double *tdam, double ed, double b, double c,
+                 double *nu, int n);
 
 /* tp_loop.c */
 int      tp_hist(mo_prob_t *prob, mo_part_t *p,

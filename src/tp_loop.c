@@ -39,12 +39,14 @@
 static mo_rng_t   g_trng[MO_MAX_THRD];
 static mo_taly_t  g_tflx[MO_MAX_THRD];
 static mo_taly_t  g_tfis[MO_MAX_THRD];
+static mo_taly_t  g_tdpa[MO_MAX_THRD];
 static int        g_omp;          /* nonzero = parallel region active */
 static int        g_fbmax = MO_MAX_PART;
 
 #define TP_RNG(p)   (g_omp ? &g_trng[omp_get_thread_num()] : &(p)->rng)
 #define TP_FLX(p)   (g_omp ? &g_tflx[omp_get_thread_num()] : &(p)->tl_flux)
 #define TP_FIS(p)   (g_omp ? &g_tfis[omp_get_thread_num()] : &(p)->tl_fiss)
+#define TP_DPA(p)   (g_omp ? &g_tdpa[omp_get_thread_num()] : &(p)->tl_dpa)
 #define TP_FBMAX    g_fbmax
 
 #else  /* serial */
@@ -52,6 +54,7 @@ static int        g_fbmax = MO_MAX_PART;
 #define TP_RNG(p)   (&(p)->rng)
 #define TP_FLX(p)   (&(p)->tl_flux)
 #define TP_FIS(p)   (&(p)->tl_fiss)
+#define TP_DPA(p)   (&(p)->tl_dpa)
 #define TP_FBMAX    MO_MAX_PART
 
 #endif
@@ -446,6 +449,16 @@ tp_coll(mo_prob_t *prob, mo_part_t *p, const mo_xs_t *xs,
     tl_fiss(TP_FIS(prob), p->cell, p->wt,
             xs->nu_bar, xs->sig_f, xs->sig_t);
     tl_coll(TP_FLX(prob), p->cell, p->wt, xs->sig_t);
+
+    /* Displacement damage, if the cell's material asked for it. */
+    {
+        int mid = prob->cell[p->cell].mat;
+        if (mid >= 0 && mid < prob->n_mat) {
+            const mo_mat_t *dm = &prob->mat[mid];
+            tl_dmg(TP_DPA(prob), p->cell, p->wt, xs->sig_dm, xs->sig_t,
+                   dm->ed, dm->b_arc, dm->c_arc);
+        }
+    }
 
     /* ---- Bank fission sites ----
      * Expected number = ν · wt · σ_f / (σ_t · k_eff).
@@ -1104,6 +1117,8 @@ tp_oset(mo_prob_t *prob, int nt)
         tl_zero(&g_tflx[t]);
         tl_init(&g_tfis[t]);
         tl_zero(&g_tfis[t]);
+        tl_init(&g_tdpa[t]);
+        tl_zero(&g_tdpa[t]);
     }
 
     g_fbmax = MO_MAX_PART / nt;
@@ -1125,6 +1140,7 @@ tp_ored(mo_prob_t *prob, int nt)
         for (r = 0; r < MO_MAX_REG; r++) {
             prob->tl_flux.bat[r] += g_tflx[t].bat[r];
             prob->tl_fiss.bat[r] += g_tfis[t].bat[r];
+            prob->tl_dpa.bat[r]  += g_tdpa[t].bat[r];
         }
     }
 

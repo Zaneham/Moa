@@ -157,6 +157,62 @@ io_cell(mo_prob_t *prob, char *toks[], int ntok)
     return 0;
 }
 
+/* ---- Parse DAMAGE card ----
+ * DAMAGE ZA path. A HEATR PENDF holding MT444 for a nuclide the ENDF
+ * card has already loaded. */
+
+static int
+io_dmg(mo_prob_t *prob, char *toks[], int ntok)
+{
+    int za, i;
+
+    if (ntok < 3) return -1;
+    za = atoi(toks[1]);
+
+    for (i = 0; i < prob->n_nucl; i++) {
+        if (prob->nucl[i].ZA == za)
+            return nd_dmg(&prob->nucl[i], toks[2]);
+    }
+
+    fprintf(stderr, "moa: DAMAGE for unknown ZA=%d\n", za);
+    return -1;
+}
+
+/* ---- Parse DPA card ----
+ * DPA mat_id ed [b_arc c_arc]. With b and c the tally uses arc-dpa,
+ * without them plain NRT. */
+
+static int
+io_dpa(mo_prob_t *prob, char *toks[], int ntok)
+{
+    int id;
+    mo_mat_t *m;
+
+    if (ntok < 3) return -1;
+    id = atoi(toks[1]);
+    if (id < 0 || id >= prob->n_mat) {
+        fprintf(stderr, "moa: DPA material id %d out of range\n", id);
+        return -1;
+    }
+
+    m = &prob->mat[id];
+    m->ed = atof(toks[2]);
+    if (m->ed <= 0.0) {
+        fprintf(stderr, "moa: DPA needs a positive threshold\n");
+        return -1;
+    }
+
+    if (ntok >= 5) {
+        m->b_arc = atof(toks[3]);
+        m->c_arc = atof(toks[4]);
+        if (m->b_arc >= 0.0) {
+            fprintf(stderr, "moa: arc-dpa b must be negative\n");
+            return -1;
+        }
+    }
+    return 0;
+}
+
 /* ---- Parse MATERIAL card ----
  * MATERIAL id ZA1 frac1 [ZA2 frac2 ...] */
 
@@ -546,6 +602,8 @@ io_load(mo_prob_t *prob, const char *path)
         else if (strcmp(toks[0], "MESH")     == 0) rc = io_mesh(prob, toks, ntok);
         else if (strcmp(toks[0], "FIXED")    == 0) rc = io_fixd(prob, toks, ntok);
         else if (strcmp(toks[0], "SAB")      == 0) rc = io_sab(prob, toks, ntok);
+        else if (strcmp(toks[0], "DPA")      == 0) rc = io_dpa(prob, toks, ntok);
+        else if (strcmp(toks[0], "DAMAGE")   == 0) rc = io_dmg(prob, toks, ntok);
         else if (strcmp(toks[0], "LATTICE")  == 0) rc = io_lat(prob, toks, ntok);
         else if (strcmp(toks[0], "FILL")     == 0) rc = io_fill(prob, toks, ntok);
         else if (strcmp(toks[0], "UNIVERSE") == 0) rc = io_univ(prob, toks, ntok);
@@ -594,6 +652,24 @@ io_load(mo_prob_t *prob, const char *path)
         prob->n_skip  = 10;
     }
     if (prob->n_thrd <= 0) prob->n_thrd = 1;
+
+    /* A DPA card over nuclides with no MT444 would tally a confident
+     * zero, so say so instead. HEATR is usually where MT444 comes from. */
+    {
+        int i, j;
+        for (i = 0; i < prob->n_mat; i++) {
+            if (prob->mat[i].ed <= 0.0) continue;
+            for (j = 0; j < prob->mat[i].n_nuc; j++) {
+                int nid = prob->mat[i].nuc_id[j];
+                if (nid >= 0 && nid < prob->n_nucl
+                    && !prob->nucl[nid].has_dm) {
+                    fprintf(stderr, "moa: material %d: ZA=%d carries no "
+                            "MF3/MT444, damage tally will read low\n",
+                            i, prob->nucl[nid].ZA);
+                }
+            }
+        }
+    }
 
     return 0;
 }
