@@ -38,18 +38,18 @@ endif
 #           GPU but there is still a k_eff that had better come back near 1
 #           after the kernel has been through the compiler.
 GPU     ?= 0
-BCSRC    = C:/dev/compilers/barracuda
+BCSRC    = C:/dev/booth/barracuda
 # Booth's binary is kath. The source tree kept the old directory name.
 BOOTH    = $(BCSRC)/kath
 ifeq ($(GPU),1)
-CFLAGS  += -DMOA_GPU -I$(BCSRC)/src/runtime
-TFLAGS  += -DMOA_GPU -I$(BCSRC)/src/runtime
+CFLAGS  += -D_GNU_SOURCE -DMOA_GPU -I$(BCSRC)/runtime/include
+TFLAGS  += -D_GNU_SOURCE -DMOA_GPU -I$(BCSRC)/runtime/include
 GPU_OBJ  = gpu/gp_host.o gpu/bc_runtime.o gpu/bc_abend.o
 LDFLAGS += -ldl
 endif
 ifeq ($(GPU),NV)
-CFLAGS  += -DMOA_GPU -DMOA_GPU_NV -I$(BCSRC)/src/nvidia
-TFLAGS  += -DMOA_GPU -DMOA_GPU_NV -I$(BCSRC)/src/nvidia
+CFLAGS  += -DMOA_GPU -DMOA_GPU_NV -I$(BCSRC)/runtime/include
+TFLAGS  += -DMOA_GPU -DMOA_GPU_NV -I$(BCSRC)/runtime/include
 GPU_OBJ  = gpu/gp_nv.o gpu/nv_rt.o
 endif
 ifeq ($(GPU),CPU)
@@ -145,10 +145,10 @@ ifeq ($(GPU),1)
 gpu/gp_host.o: gpu/gp_host.c gpu/gp_host.h moa.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-gpu/bc_runtime.o: $(BCSRC)/src/runtime/bc_runtime.c $(BCSRC)/src/runtime/bc_runtime.h
+gpu/bc_runtime.o: $(BCSRC)/runtime/host/hsa/bc_runtime.c $(BCSRC)/runtime/include/booth/bc_runtime.h
 	$(CC) $(CFLAGS) -Wno-switch-enum -c -o $@ $<
 
-gpu/bc_abend.o: $(BCSRC)/src/runtime/bc_abend.c $(BCSRC)/src/runtime/bc_abend.h
+gpu/bc_abend.o: $(BCSRC)/runtime/host/bc_abend.c $(BCSRC)/runtime/include/booth/bc_abend.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 gpu/tp_kern.hsaco: gpu/tp_kern.cu
@@ -163,7 +163,7 @@ ifeq ($(GPU),NV)
 gpu/gp_nv.o: gpu/gp_nv.c gpu/gp_nv.h moa.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-gpu/nv_rt.o: $(BCSRC)/src/nvidia/nv_rt.c $(BCSRC)/src/nvidia/nv_rt.h
+gpu/nv_rt.o: $(BCSRC)/runtime/host/cuda/nv_rt.c $(BCSRC)/runtime/include/booth/nv_rt.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 gpu/tp_kern.ptx: gpu/tp_kern.cu

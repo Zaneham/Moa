@@ -5,7 +5,7 @@
 #define GP_NV_H
 
 #include "../moa.h"
-#include "C:/dev/compilers/barracuda/src/nvidia/nv_rt.h"
+#include "booth/nv_rt.h"
 
 /* ---- ABEND allocation tracking ---- */
 

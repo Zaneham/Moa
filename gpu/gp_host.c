@@ -3,8 +3,8 @@
  * state are the only things that change per batch. */
 
 #include "gp_host.h"
-#include "C:/dev/compilers/barracuda/src/runtime/bc_runtime.h"
-#include "C:/dev/compilers/barracuda/src/runtime/bc_abend.h"
+#include "booth/bc_runtime.h"
+#include "booth/bc_abend.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -537,6 +537,7 @@ gp_batch(gp_ctx_t *ctx, mo_prob_t *prob,
     rc = bc_dispatch(dev, kern,
                      (unsigned int)grid, 1, 1,
                      (unsigned int)block, 1, 1,
+                     0,
                      args, (unsigned int)aoff);
     if (rc != BC_RT_OK) {
         fprintf(stderr, "gp_batch: dispatch failed (%d)\n", rc);
