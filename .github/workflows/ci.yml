@@ -26,6 +26,12 @@ jobs:
       - name: Fetch kauri
         run: git clone --depth 1 https://github.com/Zaneham/kauri.git /tmp/kauri
 
+      - name: Fetch gfortran
+        if: runner.os == 'macOS'
+        run: |
+          brew install gcc
+          gfortran --version
+
       - name: Build
         run: make KAURI=/tmp/kauri
 
